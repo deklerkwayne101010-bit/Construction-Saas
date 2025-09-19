@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline - Construction SaaS</title>
+  <link rel="stylesheet" href="/offline.css">
+  <link rel="manifest" href="/manifest.json">
+</head>
+<body>
+  <div class="offline-container">
+    <div class="offline-content">
+      <div class="offline-icon">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15l-4-4 1.41-1.41L11 14.17l6.59-6.59L19 9l-8 8z" fill="#10b981"/>
+        </svg>
+      </div>
+
+      <h1>You're Offline</h1>
+      <p>Don't worry! Your work is saved locally and will sync when you're back online.</p>
+
+      <div class="offline-status">
+        <div class="status-item">
+          <span class="status-icon">📱</span>
+          <span>Offline Mode Active</span>
+        </div>
+        <div class="status-item">
+          <span class="status-icon">💾</span>
+          <span>Data Saved Locally</span>
+        </div>
+        <div class="status-item">
+          <span class="status-icon">🔄</span>
+          <span>Auto-sync When Online</span>
+        </div>
+      </div>
+
+      <div class="offline-actions">
+        <button onclick="window.location.reload()" class="retry-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Try Again
+        </button>
+
+        <button onclick="checkConnection()" class="check-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Check Connection
+        </button>
+      </div>
+
+      <div class="offline-features">
+        <h3>What you can do offline:</h3>
+        <ul>
+          <li>📋 Create and edit inspections</li>
+          <li>📸 Capture and store photos</li>
+          <li>📝 Add findings and notes</li>
+          <li>📊 View cached data</li>
+          <li>🔄 Data will sync automatically when online</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function checkConnection() {
+      if (navigator.onLine) {
+        window.location.reload();
+      } else {
+        alert('Still offline. Please check your internet connection.');
+      }
+    }
+
+    // Auto-retry when coming back online
+    window.addEventListener('online', function() {
+      setTimeout(() => {
+        window.location.reload();
+      }, 1000);
+    });
+
+    // Show connection status
+    function updateConnectionStatus() {
+      const status = navigator.onLine ? 'online' : 'offline';
+      document.body.className = status;
+    }
+
+    window.addEventListener('online', updateConnectionStatus);
+    window.addEventListener('offline', updateConnectionStatus);
+    updateConnectionStatus();
+  </script>
+</body>
+</html>

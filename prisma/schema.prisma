@@ -1,0 +1,1807 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+// Enums
+enum UserRole {
+  OWNER
+  MANAGER
+  ESTIMATOR
+  FOREMAN
+  CREW
+  ACCOUNTANT
+  CLIENT
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum InspectionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum EstimateStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+}
+
+enum LineItemCategory {
+  LABOR
+  MATERIAL
+  OVERHEAD
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum EquipmentStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum CalendarEventType {
+  TASK
+  MEETING
+  BREAK
+  TRAVEL
+  MAINTENANCE
+}
+
+enum NotificationFrequency {
+  NONE
+  DAILY
+  WEEKLY
+  IMMEDIATE
+}
+
+enum CalendarFormat {
+  ICS
+  GOOGLE_CALENDAR
+  OUTLOOK
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  RECEIVED
+  CANCELLED
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REIMBURSED
+}
+
+enum BudgetStatus {
+  ACTIVE
+  EXCEEDED
+  CLOSED
+}
+
+enum InventoryTransactionType {
+  PURCHASE
+  SALE
+  ADJUSTMENT
+  RETURN
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  EFT
+  CASH
+  CHEQUE
+  CREDIT_CARD
+  DEBIT_CARD
+  PAYFAST
+  PAYSTACK
+  OTHER
+}
+
+enum CreditNoteStatus {
+  DRAFT
+  ISSUED
+  APPLIED
+  CANCELLED
+}
+
+enum PaymentGateway {
+  PAYFAST
+  PAYSTACK
+}
+
+enum NotificationType {
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+  PUSH
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+  CANCELLED
+}
+
+enum NotificationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NotificationEvent {
+  QUOTE_SENT
+  APPROVAL_NEEDED
+  SCHEDULE_CHANGE
+  PAYMENT_REMINDER
+  PAYMENT_OVERDUE
+  INVOICE_SENT
+  ESTIMATE_APPROVED
+  ESTIMATE_REJECTED
+  TASK_ASSIGNED
+  TASK_DUE
+  TASK_COMPLETED
+  INSPECTION_COMPLETED
+  CRITICAL_FINDING
+  PROJECT_COMPLETED
+  BUDGET_EXCEEDED
+  MATERIAL_LOW_STOCK
+  PURCHASE_ORDER_APPROVED
+  EXPENSE_APPROVED
+  TIMESHEET_SUBMITTED
+  CLIENT_MESSAGE
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+enum ConsentType {
+  DATA_PROCESSING
+  PHOTO_STORAGE
+  MARKETING_COMMUNICATIONS
+  THIRD_PARTY_SHARING
+  ANALYTICS_TRACKING
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+  EXPIRED
+  PENDING
+}
+
+enum DataRetentionType {
+  CLIENT_DATA
+  INSPECTION_PHOTOS
+  FINANCIAL_RECORDS
+  AUDIT_LOGS
+  USER_ACTIVITY
+}
+
+// Models
+
+// New scheduling models
+model TaskAssignment {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  task_id    Int
+  user_id    Int
+  role       String   // e.g., "lead", "worker", "supervisor"
+  assigned_at DateTime @default(now())
+  assigned_by Int
+  hours_allocated Float?
+  is_active  Boolean  @default(true)
+
+  company Company @relation(fields: [company_id], references: [id])
+  task    Task    @relation(fields: [task_id], references: [id])
+  user    User    @relation(fields: [user_id], references: [id])
+  assigner User    @relation("TaskAssigner", fields: [assigned_by], references: [id])
+
+  @@index([company_id])
+  @@index([task_id])
+  @@index([user_id])
+  @@map("task_assignments")
+}
+
+model TaskEquipment {
+  id           Int      @id @default(autoincrement())
+  company_id   Int
+  task_id      Int
+  equipment_id Int
+  quantity     Int      @default(1)
+  start_date   DateTime?
+  end_date     DateTime?
+  assigned_at  DateTime @default(now())
+  assigned_by  Int
+  notes        String?
+
+  company   Company   @relation(fields: [company_id], references: [id])
+  task      Task      @relation(fields: [task_id], references: [id])
+  equipment Equipment @relation(fields: [equipment_id], references: [id])
+  assigner  User      @relation(fields: [assigned_by], references: [id])
+
+  @@index([company_id])
+  @@index([task_id])
+  @@index([equipment_id])
+  @@map("task_equipment")
+}
+
+model CalendarEvent {
+  id          Int               @id @default(autoincrement())
+  company_id  Int
+  schedule_id Int
+  title       String
+  description String?
+  event_type  CalendarEventType
+  start_date  DateTime
+  end_date    DateTime
+  is_all_day  Boolean           @default(false)
+  location    String?
+  attendees   Json?             // Array of user IDs
+  recurrence  Json?             // Recurrence rules
+  reminders   Json?             // Reminder settings
+  color       String?
+  created_at  DateTime          @default(now())
+  updated_at  DateTime          @updatedAt
+
+  company  Company  @relation(fields: [company_id], references: [id])
+  schedule Schedule @relation(fields: [schedule_id], references: [id])
+
+  @@index([company_id])
+  @@index([schedule_id])
+  @@index([start_date])
+  @@index([end_date])
+  @@map("calendar_events")
+}
+
+model ScheduleNotification {
+  id         Int                  @id @default(autoincrement())
+  company_id Int
+  schedule_id Int
+  user_id    Int
+  type       String               // e.g., "task_due", "schedule_change", "conflict_alert"
+  frequency  NotificationFrequency @default(IMMEDIATE)
+  enabled    Boolean              @default(true)
+  settings   Json?                // Additional notification settings
+  created_at DateTime             @default(now())
+  updated_at DateTime             @updatedAt
+
+  company  Company  @relation(fields: [company_id], references: [id])
+  schedule Schedule @relation(fields: [schedule_id], references: [id])
+  user     User     @relation(fields: [user_id], references: [id])
+
+  @@index([company_id])
+  @@index([schedule_id])
+  @@index([user_id])
+  @@map("schedule_notifications")
+}
+
+model TaskNotification {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  task_id    Int
+  user_id    Int
+  type       String   // e.g., "task_assigned", "task_due", "status_change"
+  message    String
+  read       Boolean  @default(false)
+  sent_at    DateTime?
+  created_at DateTime @default(now())
+
+  company Company @relation(fields: [company_id], references: [id])
+  task    Task    @relation(fields: [task_id], references: [id])
+  user    User    @relation(fields: [user_id], references: [id])
+
+  @@index([company_id])
+  @@index([task_id])
+  @@index([user_id])
+  @@map("task_notifications")
+}
+
+model CalendarExport {
+  id         Int           @id @default(autoincrement())
+  company_id Int
+  user_id    Int
+  schedule_id Int?
+  format     CalendarFormat
+  name       String
+  url        String        @unique
+  expires_at DateTime?
+  settings   Json?         // Export settings and filters
+  created_at DateTime      @default(now())
+
+  company  Company   @relation(fields: [company_id], references: [id])
+  user     User      @relation(fields: [user_id], references: [id])
+  schedule Schedule? @relation(fields: [schedule_id], references: [id])
+
+  @@index([company_id])
+  @@index([user_id])
+  @@index([schedule_id])
+  @@map("calendar_exports")
+}
+
+model Company {
+  id               Int      @id @default(autoincrement())
+  name             String
+  address          String?
+  phone            String?
+  email            String?
+  default_vat_rate Float    @default(15.0)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  // Relations
+  users User[]
+  clients Client[]
+  sites Site[]
+  projects Project[]
+  inspections Inspection[]
+  inspection_findings InspectionFinding[]
+  inspection_photos InspectionPhoto[]
+  estimates Estimate[]
+  estimate_line_items EstimateLineItem[]
+  estimate_history EstimateHistory[]
+  approvals Approval[]
+  variation_orders VariationOrder[]
+  schedules Schedule[]
+  tasks Task[]
+  timesheets Timesheet[]
+  materials Material[]
+  suppliers Supplier[]
+  purchase_orders PurchaseOrder[]
+  po_items POItem[]
+  goods_receipts GoodsReceipt[]
+  expenses Expense[]
+  equipment Equipment[]
+  snags Snag[]
+  invoices Invoice[]
+  invoice_line_items InvoiceLineItem[]
+  payments Payment[]
+  credit_notes CreditNote[]
+  payment_gateway_configs PaymentGatewayConfig[]
+  payment_reminders PaymentReminder[]
+  invoice_templates InvoiceTemplate[]
+  document_templates DocumentTemplate[]
+  notifications Notification[]
+  notification_templates NotificationTemplate[]
+  notification_queue NotificationQueue[]
+  notification_opt_outs NotificationOptOut[]
+  notification_analytics NotificationAnalytics[]
+  audit_logs AuditLog[]
+  task_assignments TaskAssignment[]
+  task_equipment TaskEquipment[]
+  calendar_events CalendarEvent[]
+  schedule_notifications ScheduleNotification[]
+  task_notifications TaskNotification[]
+  calendar_exports CalendarExport[]
+  material_suppliers MaterialSupplier[]
+  po_approvals POApproval[]
+  goods_receipt_items GoodsReceiptItem[]
+  budgets Budget[]
+  budget_items BudgetItem[]
+  cost_variances CostVariance[]
+  inventory_transactions InventoryTransaction[]
+  supplier_performance_metrics SupplierPerformanceMetric[]
+  document_sequences DocumentSequence[]
+  consent_records ConsentRecord[]
+  privacy_policies PrivacyPolicy[]
+  data_retention_policies DataRetentionPolicy[]
+
+  @@map("companies")
+}
+
+model User {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  name       String
+  email      String   @unique
+  password   String
+  role       UserRole
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+
+  // Relations
+  inspections Inspection[]
+  approvals Approval[]
+  estimate_history EstimateHistory[]
+  tasks Task[]
+  timesheets Timesheet[]
+  notifications Notification[]
+  notification_templates NotificationTemplate[]
+  notification_opt_outs NotificationOptOut[]
+  audit_logs AuditLog[]
+  task_assignments TaskAssignment[]
+  task_assignments_made TaskAssignment[] @relation("TaskAssigner")
+  task_equipment_assignments TaskEquipment[]
+  schedule_notifications ScheduleNotification[]
+  task_notifications TaskNotification[]
+  calendar_exports CalendarExport[]
+  purchase_orders PurchaseOrder[] @relation("POCreator")
+  purchase_orders_approved PurchaseOrder[] @relation("POApprover")
+  expenses Expense[]
+  expenses_approved Expense[] @relation("ExpenseApprover")
+  goods_receipts GoodsReceipt[]
+  budgets Budget[]
+  inventory_transactions InventoryTransaction[]
+  po_approvals POApproval[]
+  processed_payments Payment[] @relation("PaymentProcessor")
+  created_credit_notes CreditNote[] @relation("CreditNoteCreator")
+  created_invoices Invoice[] @relation("InvoiceCreator")
+
+  // Compliance relations
+  consent_records ConsentRecord[]
+  created_privacy_policies PrivacyPolicy[]
+  created_data_retention_policies DataRetentionPolicy[]
+
+
+  @@index([company_id])
+  @@map("users")
+}
+
+model Client {
+  id                Int      @id @default(autoincrement())
+  company_id        Int
+  name              String
+  contact_person    String?
+  email             String?
+  phone             String?
+  address           String?
+  magic_link_token  String?  @unique
+  token_expires_at  DateTime?
+  last_login_at     DateTime?
+  is_active         Boolean  @default(true)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+
+  // Relations
+  sites Site[]
+  projects Project[]
+  estimates Estimate[]
+  invoices Invoice[]
+  audit_logs AuditLog[]
+
+  // Notification relations
+  notification_opt_outs NotificationOptOut[]
+
+  // Compliance relations
+  consent_records ConsentRecord[]
+
+  @@index([company_id])
+  @@index([email])
+  @@index([magic_link_token])
+  @@map("clients")
+}
+
+model Site {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  client_id  Int
+  name       String
+  address    String
+  latitude   Float?
+  longitude  Float?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+  client     Client   @relation(fields: [client_id], references: [id])
+
+  // Relations
+  projects Project[]
+
+  @@index([company_id])
+  @@index([client_id])
+  @@map("sites")
+}
+
+model Project {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  client_id  Int
+  site_id    Int
+  name       String
+  description String?
+  status     ProjectStatus @default(PLANNING)
+  start_date DateTime?
+  end_date   DateTime?
+  budget     Float?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+  client     Client   @relation(fields: [client_id], references: [id])
+  site       Site     @relation(fields: [site_id], references: [id])
+
+  // Relations
+  inspections Inspection[]
+  estimates Estimate[]
+  variation_orders VariationOrder[]
+  schedules Schedule[]
+  expenses Expense[]
+  snags Snag[]
+  invoices Invoice[]
+  purchase_orders PurchaseOrder[]
+  cost_variances CostVariance[]
+
+  @@index([company_id])
+  @@index([client_id])
+  @@index([site_id])
+  @@map("projects")
+}
+
+model Inspection {
+  id            Int      @id @default(autoincrement())
+  company_id    Int
+  project_id    Int
+  inspector_id  Int?
+  scheduled_date DateTime
+  completed_date DateTime?
+  status        InspectionStatus @default(SCHEDULED)
+  notes         String?
+  latitude      Float?
+  longitude     Float?
+  accuracy      Float?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  company       Company  @relation(fields: [company_id], references: [id])
+  project       Project  @relation(fields: [project_id], references: [id])
+  inspector     User?    @relation(fields: [inspector_id], references: [id])
+
+  // Relations
+  findings InspectionFinding[]
+  photos InspectionPhoto[]
+
+  @@index([company_id])
+  @@index([project_id])
+  @@index([inspector_id])
+  @@map("inspections")
+}
+
+model InspectionFinding {
+  id            Int      @id @default(autoincrement())
+  company_id    Int
+  inspection_id Int
+  description   String
+  severity      String
+  status        String   @default("OPEN")
+  area          String?
+  measurements  Json?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  company       Company         @relation(fields: [company_id], references: [id])
+  inspection    Inspection      @relation(fields: [inspection_id], references: [id])
+
+  // Relations
+  photos InspectionPhoto[]
+
+  @@index([company_id])
+  @@index([inspection_id])
+  @@map("inspection_findings")
+}
+
+model InspectionPhoto {
+  id            Int      @id @default(autoincrement())
+  company_id    Int
+  inspection_id Int
+  finding_id    Int?
+  filename      String
+  original_name String
+  url           String
+  size          Int
+  mime_type     String
+  latitude      Float?
+  longitude     Float?
+  accuracy      Float?
+  exif_data     Json?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  company       Company         @relation(fields: [company_id], references: [id])
+  inspection    Inspection      @relation(fields: [inspection_id], references: [id])
+  finding       InspectionFinding? @relation(fields: [finding_id], references: [id])
+
+  @@index([company_id])
+  @@index([inspection_id])
+  @@index([finding_id])
+  @@map("inspection_photos")
+}
+
+model Estimate {
+  id                  Int      @id @default(autoincrement())
+  company_id          Int
+  project_id          Int
+  client_id           Int?
+  name                String
+  version             Int      @default(1)
+  status              EstimateStatus @default(DRAFT)
+  vat_rate            Float    @default(15.0)
+  markup_percentage   Float    @default(0.0)
+  discount_percentage Float    @default(0.0)
+  subtotal            Float    @default(0.0)
+  vat_amount          Float    @default(0.0)
+  total_amount        Float    @default(0.0)
+  approval_token      String?  @unique
+  signed_at           DateTime?
+  signed_by           String?
+  pdf_url             String?
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  company             Company  @relation(fields: [company_id], references: [id])
+  project             Project  @relation(fields: [project_id], references: [id])
+  client              Client?  @relation(fields: [client_id], references: [id])
+
+  // Relations
+  line_items EstimateLineItem[]
+  approvals Approval[]
+  history EstimateHistory[]
+  invoices Invoice[]
+
+  @@index([company_id])
+  @@index([project_id])
+  @@index([client_id])
+  @@map("estimates")
+}
+
+model EstimateHistory {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  estimate_id Int
+  version     Int
+  data        Json
+  changed_by  Int
+  created_at  DateTime @default(now())
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  estimate    Estimate @relation(fields: [estimate_id], references: [id])
+  user        User     @relation(fields: [changed_by], references: [id])
+
+  @@index([company_id])
+  @@index([estimate_id])
+  @@index([changed_by])
+  @@map("estimate_history")
+}
+
+model EstimateLineItem {
+  id             Int      @id @default(autoincrement())
+  company_id     Int
+  estimate_id    Int
+  description    String
+  category       LineItemCategory
+  quantity       Float
+  unit_price     Float
+  total          Float
+  cost_breakdown Json?
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  company        Company  @relation(fields: [company_id], references: [id])
+  estimate       Estimate @relation(fields: [estimate_id], references: [id])
+
+  @@index([company_id])
+  @@index([estimate_id])
+  @@map("estimate_line_items")
+}
+
+model Approval {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  estimate_id Int
+  approver_id Int
+  status      ApprovalStatus @default(PENDING)
+  comments    String?
+  approved_at DateTime?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  estimate    Estimate @relation(fields: [estimate_id], references: [id])
+  approver    User     @relation(fields: [approver_id], references: [id])
+
+  @@index([company_id])
+  @@index([estimate_id])
+  @@index([approver_id])
+  @@map("approvals")
+}
+
+model VariationOrder {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  project_id  Int
+  description String
+  amount      Float
+  status      String   @default("PENDING")
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  project     Project  @relation(fields: [project_id], references: [id])
+
+  @@index([company_id])
+  @@index([project_id])
+  @@map("variation_orders")
+}
+
+model Schedule {
+  id                    Int      @id @default(autoincrement())
+  company_id            Int
+  project_id            Int
+  name                  String
+  description           String?
+  start_date            DateTime
+  end_date              DateTime
+  status                String   @default("DRAFT")
+  working_hours_start   String   @default("08:00")
+  working_hours_end     String   @default("17:00")
+  working_days          Json     @default("[\"monday\",\"tuesday\",\"wednesday\",\"thursday\",\"friday\"]")
+  timezone              String   @default("UTC")
+  auto_conflict_check   Boolean  @default(true)
+  notification_settings Json?
+  calendar_sync_enabled Boolean  @default(false)
+  calendar_sync_url     String?
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  company    Company     @relation(fields: [company_id], references: [id])
+  project    Project     @relation(fields: [project_id], references: [id])
+
+  // Relations
+  tasks Task[]
+  calendar_events CalendarEvent[]
+  schedule_notifications ScheduleNotification[]
+  calendar_exports CalendarExport[]
+
+  @@index([company_id])
+  @@index([project_id])
+  @@map("schedules")
+}
+
+model Task {
+  id                Int         @id @default(autoincrement())
+  company_id        Int
+  schedule_id       Int
+  name              String
+  description       String?
+  status            TaskStatus  @default(TODO)
+  priority          TaskPriority @default(MEDIUM)
+  start_date        DateTime?
+  end_date          DateTime?
+  estimated_hours   Float?
+  actual_hours      Float       @default(0)
+  progress          Float       @default(0)
+  assigned_to       Int?
+  dependencies      Json?       // Array of task IDs this task depends on
+  location          String?     // Specific location within the project site
+  weather_dependent Boolean     @default(false)
+  requires_permit   Boolean     @default(false)
+  permit_number     String?
+  safety_requirements Json?
+  quality_checkpoints Json?
+  created_at        DateTime    @default(now())
+  updated_at        DateTime    @updatedAt
+
+  company     Company     @relation(fields: [company_id], references: [id])
+  schedule    Schedule    @relation(fields: [schedule_id], references: [id])
+  assignee    User?       @relation(fields: [assigned_to], references: [id])
+
+  // Relations
+  timesheets Timesheet[]
+  task_assignments TaskAssignment[]
+  task_equipment TaskEquipment[]
+  task_notifications TaskNotification[]
+
+  @@index([company_id])
+  @@index([schedule_id])
+  @@index([assigned_to])
+  @@index([status])
+  @@index([priority])
+  @@map("tasks")
+}
+
+model Timesheet {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  user_id     Int
+  task_id     Int
+  date        DateTime
+  hours       Float
+  description String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  user        User     @relation(fields: [user_id], references: [id])
+  task        Task     @relation(fields: [task_id], references: [id])
+
+  @@index([company_id])
+  @@index([user_id])
+  @@index([task_id])
+  @@map("timesheets")
+}
+
+model Material {
+  id              Int      @id @default(autoincrement())
+  company_id      Int
+  name            String
+  description     String?
+  unit            String
+  unit_price      Float
+  category        String?
+  sku             String?  @unique
+  min_stock_level Float    @default(0)
+  current_stock   Float    @default(0)
+  reorder_point   Float?
+  supplier_id     Int?
+  lead_time_days  Int?
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  company         Company  @relation(fields: [company_id], references: [id])
+  supplier        Supplier? @relation(fields: [supplier_id], references: [id])
+
+  // Relations
+  po_items POItem[]
+  inventory_transactions InventoryTransaction[]
+  material_suppliers MaterialSupplier[]
+  goods_receipt_items GoodsReceiptItem[]
+
+  @@index([company_id])
+  @@index([supplier_id])
+  @@index([category])
+  @@map("materials")
+}
+
+model MaterialSupplier {
+  id           Int     @id @default(autoincrement())
+  company_id   Int
+  material_id  Int
+  supplier_id  Int
+  supplier_sku String?
+  supplier_price Float
+  is_preferred Boolean @default(false)
+  lead_time_days Int?
+  moq          Float? // Minimum Order Quantity
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  company  Company  @relation(fields: [company_id], references: [id])
+  material Material @relation(fields: [material_id], references: [id])
+  supplier Supplier @relation(fields: [supplier_id], references: [id])
+
+  @@index([company_id])
+  @@index([material_id])
+  @@index([supplier_id])
+  @@unique([material_id, supplier_id])
+  @@map("material_suppliers")
+}
+
+model Supplier {
+  id                    Int      @id @default(autoincrement())
+  company_id            Int
+  name                  String
+  contact_person        String?
+  email                 String?
+  phone                 String?
+  address               String?
+  tax_id                String?
+  payment_terms         String?  // e.g., "Net 30", "Net 15"
+  payment_terms_days    Int?     // Number of days for payment
+  credit_limit          Float?
+  current_balance       Float    @default(0)
+  is_active             Boolean  @default(true)
+  performance_rating    Float?   // 1-5 scale
+  last_order_date       DateTime?
+  total_orders_value    Float    @default(0)
+  on_time_delivery_rate Float?   // Percentage
+  quality_rating        Float?   // 1-5 scale
+  notes                 String?
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  company               Company  @relation(fields: [company_id], references: [id])
+
+  // Relations
+  purchase_orders PurchaseOrder[]
+  materials Material[]
+  material_suppliers MaterialSupplier[]
+  supplier_performance_metrics SupplierPerformanceMetric[]
+
+  @@index([company_id])
+  @@index([is_active])
+  @@map("suppliers")
+}
+
+model SupplierPerformanceMetric {
+  id                    Int      @id @default(autoincrement())
+  company_id            Int
+  supplier_id           Int
+  metric_date           DateTime
+  on_time_deliveries    Int      @default(0)
+  total_deliveries      Int      @default(0)
+  quality_issues        Int      @default(0)
+  total_orders          Int      @default(0)
+  average_lead_time     Int?     // Days
+  response_time_hours   Float?   // Hours
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  company  Company  @relation(fields: [company_id], references: [id])
+  supplier Supplier @relation(fields: [supplier_id], references: [id])
+
+  @@index([company_id])
+  @@index([supplier_id])
+  @@index([metric_date])
+  @@map("supplier_performance_metrics")
+}
+
+model PurchaseOrder {
+  id                Int                 @id @default(autoincrement())
+  company_id        Int
+  supplier_id       Int
+  project_id        Int?
+  status            PurchaseOrderStatus @default(DRAFT)
+  order_number      String?             @unique
+  order_date        DateTime            @default(now())
+  required_date     DateTime?
+  total_amount      Float
+  tax_amount        Float              @default(0)
+  discount_amount   Float              @default(0)
+  shipping_amount   Float              @default(0)
+  notes             String?
+  approval_required Boolean            @default(true)
+  approved_by       Int?
+  approved_at       DateTime?
+  created_by        Int
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
+
+  company           Company            @relation(fields: [company_id], references: [id])
+  supplier          Supplier           @relation(fields: [supplier_id], references: [id])
+  project           Project?           @relation(fields: [project_id], references: [id])
+  approver          User?              @relation("POApprover", fields: [approved_by], references: [id])
+  creator           User               @relation("POCreator", fields: [created_by], references: [id])
+
+  // Relations
+  items POItem[]
+  goods_receipts GoodsReceipt[]
+  approvals POApproval[]
+
+  @@index([company_id])
+  @@index([supplier_id])
+  @@index([project_id])
+  @@index([status])
+  @@index([order_date])
+  @@map("purchase_orders")
+}
+
+model POApproval {
+  id            Int           @id @default(autoincrement())
+  company_id    Int
+  po_id         Int
+  approver_id   Int
+  status        ApprovalStatus @default(PENDING)
+  comments      String?
+  approved_at   DateTime?
+  created_at    DateTime      @default(now())
+  updated_at    DateTime      @updatedAt
+
+  company       Company       @relation(fields: [company_id], references: [id])
+  purchase_order PurchaseOrder @relation(fields: [po_id], references: [id])
+  approver      User          @relation(fields: [approver_id], references: [id])
+
+  @@index([company_id])
+  @@index([po_id])
+  @@index([approver_id])
+  @@unique([po_id, approver_id])
+  @@map("po_approvals")
+}
+
+model POItem {
+  id            Int      @id @default(autoincrement())
+  company_id    Int
+  po_id         Int
+  material_id   Int
+  quantity      Float
+  unit_price    Float
+  total         Float
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  company        Company       @relation(fields: [company_id], references: [id])
+  purchase_order PurchaseOrder @relation(fields: [po_id], references: [id])
+  material       Material      @relation(fields: [material_id], references: [id])
+  goods_receipt_items GoodsReceiptItem[]
+
+  @@index([company_id])
+  @@index([po_id])
+  @@index([material_id])
+  @@map("po_items")
+}
+
+model GoodsReceipt {
+  id                Int      @id @default(autoincrement())
+  company_id        Int
+  po_id             Int
+  receipt_number    String?  @unique
+  received_date     DateTime @default(now())
+  received_by       Int
+  total_received_value Float
+  notes             String?
+  is_fully_received Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  company           Company       @relation(fields: [company_id], references: [id])
+  purchase_order    PurchaseOrder @relation(fields: [po_id], references: [id])
+  receiver          User          @relation(fields: [received_by], references: [id])
+
+  // Relations
+  items GoodsReceiptItem[]
+
+  @@index([company_id])
+  @@index([po_id])
+  @@index([received_date])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id               Int     @id @default(autoincrement())
+  company_id       Int
+  goods_receipt_id Int
+  po_item_id       Int
+  material_id      Int
+  quantity_received Float
+  quantity_accepted Float
+  quantity_rejected Float
+  unit_price       Float
+  total_value      Float
+  quality_notes    String?
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  company          Company         @relation(fields: [company_id], references: [id])
+  goods_receipt    GoodsReceipt    @relation(fields: [goods_receipt_id], references: [id])
+  po_item          POItem          @relation(fields: [po_item_id], references: [id])
+  material         Material        @relation(fields: [material_id], references: [id])
+
+  @@index([company_id])
+  @@index([goods_receipt_id])
+  @@index([po_item_id])
+  @@index([material_id])
+  @@map("goods_receipt_items")
+}
+
+model Expense {
+  id                Int           @id @default(autoincrement())
+  company_id        Int
+  project_id        Int?
+  user_id           Int           // Who incurred the expense
+  description       String
+  amount            Float
+  tax_amount        Float         @default(0)
+  date              DateTime
+  category          String?
+  status            ExpenseStatus @default(PENDING)
+  receipt_url       String?
+  receipt_filename  String?
+  approved_by       Int?
+  approved_at       DateTime?
+  reimbursed_date   DateTime?
+  notes             String?
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  company           Company       @relation(fields: [company_id], references: [id])
+  project           Project?      @relation(fields: [project_id], references: [id])
+  user              User          @relation(fields: [user_id], references: [id])
+  approver          User?         @relation("ExpenseApprover", fields: [approved_by], references: [id])
+
+  @@index([company_id])
+  @@index([project_id])
+  @@index([user_id])
+  @@index([status])
+  @@index([date])
+  @@map("expenses")
+}
+
+model Budget {
+  id                Int           @id @default(autoincrement())
+  company_id        Int
+  project_id        Int?
+  name              String
+  description       String?
+  category          String        // e.g., "Materials", "Labor", "Equipment"
+  total_budget      Float
+  spent_amount      Float         @default(0)
+  committed_amount  Float         @default(0) // PO commitments
+  status            BudgetStatus  @default(ACTIVE)
+  start_date        DateTime
+  end_date          DateTime?
+  created_by        Int
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  company           Company       @relation(fields: [company_id], references: [id])
+  creator           User          @relation(fields: [created_by], references: [id])
+
+  // Relations
+  budget_items BudgetItem[]
+  cost_variances CostVariance[]
+
+  @@index([company_id])
+  @@index([project_id])
+  @@index([category])
+  @@index([status])
+  @@map("budgets")
+}
+
+model BudgetItem {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  budget_id   Int
+  description String
+  budgeted_amount Float
+  spent_amount Float    @default(0)
+  category    String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  budget      Budget   @relation(fields: [budget_id], references: [id])
+
+  @@index([company_id])
+  @@index([budget_id])
+  @@map("budget_items")
+}
+
+model CostVariance {
+  id                Int      @id @default(autoincrement())
+  company_id        Int
+  project_id        Int?
+  budget_id         Int?
+  category          String
+  budgeted_amount   Float
+  actual_amount     Float
+  variance_amount   Float
+  variance_percent  Float
+  period_start      DateTime
+  period_end        DateTime
+  notes             String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  company           Company  @relation(fields: [company_id], references: [id])
+  project           Project? @relation(fields: [project_id], references: [id])
+  budget            Budget?  @relation(fields: [budget_id], references: [id])
+
+  @@index([company_id])
+  @@index([project_id])
+  @@index([budget_id])
+  @@index([period_start])
+  @@map("cost_variances")
+}
+
+model Equipment {
+  id                Int            @id @default(autoincrement())
+  company_id        Int
+  name              String
+  description       String?
+  serial_number     String?
+  equipment_type    String         // e.g., "excavator", "crane", "truck"
+  category          String?        // e.g., "heavy_machinery", "tools", "vehicles"
+  purchase_date     DateTime?
+  status            EquipmentStatus @default(AVAILABLE)
+  location          String?        // Current location/storage
+  maintenance_schedule Json?       // Maintenance intervals and dates
+  fuel_type         String?
+  fuel_capacity     Float?
+  operating_cost_per_hour Float?
+  requires_certification Boolean     @default(false)
+  certification_requirements Json?
+  availability_schedule Json?       // Regular availability patterns
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
+
+  company        Company        @relation(fields: [company_id], references: [id])
+
+  // Relations
+  task_equipment TaskEquipment[]
+
+  @@index([company_id])
+  @@index([status])
+  @@index([equipment_type])
+  @@map("equipment")
+}
+
+model Snag {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  project_id  Int
+  description String
+  status      String   @default("OPEN")
+  priority    String   @default("MEDIUM")
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  project     Project  @relation(fields: [project_id], references: [id])
+
+  @@index([company_id])
+  @@index([project_id])
+  @@map("snags")
+}
+
+model InvoiceLineItem {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  invoice_id  Int
+  description String
+  quantity    Float
+  unit_price  Float
+  total       Float
+  category    LineItemCategory
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+  invoice     Invoice  @relation(fields: [invoice_id], references: [id])
+
+  @@index([company_id])
+  @@index([invoice_id])
+  @@map("invoice_line_items")
+}
+
+model PaymentGatewayConfig {
+  id            Int            @id @default(autoincrement())
+  company_id    Int
+  gateway       PaymentGateway
+  is_active     Boolean        @default(true)
+  api_key       String?
+  secret_key    String?
+  merchant_id   String?
+  webhook_url   String?
+  test_mode     Boolean        @default(true)
+  config        Json?          // Additional gateway-specific configuration
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+
+  company       Company        @relation(fields: [company_id], references: [id])
+
+  @@index([company_id])
+  @@unique([company_id, gateway])
+  @@map("payment_gateway_configs")
+}
+
+model PaymentReminder {
+  id             Int      @id @default(autoincrement())
+  company_id     Int
+  invoice_id     Int
+  reminder_type  String   // "first_reminder", "second_reminder", "final_notice"
+  sent_date      DateTime?
+  scheduled_date DateTime
+  status         String   @default("PENDING") // "PENDING", "SENT", "FAILED"
+  message        String?
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  company        Company  @relation(fields: [company_id], references: [id])
+  invoice        Invoice  @relation(fields: [invoice_id], references: [id])
+
+  @@index([company_id])
+  @@index([invoice_id])
+  @@index([scheduled_date])
+  @@map("payment_reminders")
+}
+
+model InvoiceTemplate {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  name        String
+  template    Json     // Template structure and styling
+  is_default  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company     Company  @relation(fields: [company_id], references: [id])
+
+  @@index([company_id])
+  @@map("invoice_templates")
+}
+
+model Invoice {
+  id                Int           @id @default(autoincrement())
+  company_id        Int
+  project_id        Int?
+  client_id         Int
+  estimate_id       Int?          // Reference to the original estimate
+  invoice_number    String        @unique
+  status            InvoiceStatus @default(DRAFT)
+  issue_date        DateTime      @default(now())
+  due_date          DateTime
+  payment_terms     String?       // e.g., "Net 30", "Due on receipt"
+  subtotal          Float         @default(0)
+  vat_rate          Float         @default(15.0)
+  vat_amount        Float         @default(0)
+  discount_amount   Float         @default(0)
+  total_amount      Float         @default(0)
+  paid_amount       Float         @default(0)
+  balance_due       Float         @default(0)
+  notes             String?
+  pdf_url           String?
+  sent_date         DateTime?
+  last_reminder_date DateTime?
+  created_by        Int
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  company           Company       @relation(fields: [company_id], references: [id])
+  project           Project?      @relation(fields: [project_id], references: [id])
+  client            Client        @relation(fields: [client_id], references: [id])
+  estimate          Estimate?     @relation(fields: [estimate_id], references: [id])
+  creator           User          @relation("InvoiceCreator", fields: [created_by], references: [id])
+
+  // Relations
+  line_items        InvoiceLineItem[]
+  payments          Payment[]
+  credit_notes      CreditNote[]
+  reminders         PaymentReminder[]
+
+  @@index([company_id])
+  @@index([project_id])
+  @@index([client_id])
+  @@index([estimate_id])
+  @@index([status])
+  @@index([due_date])
+  @@map("invoices")
+}
+
+model Payment {
+  id                Int           @id @default(autoincrement())
+  company_id        Int
+  invoice_id        Int
+  amount            Float
+  payment_date      DateTime      @default(now())
+  status            PaymentStatus @default(PENDING)
+  method            PaymentMethod?
+  gateway           PaymentGateway?
+  transaction_id    String?       @unique
+  reference_number  String?
+  gateway_response  Json?         // Full response from payment gateway
+  notes             String?
+  processed_by      Int?
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  company           Company       @relation(fields: [company_id], references: [id])
+  invoice           Invoice       @relation(fields: [invoice_id], references: [id])
+  processor         User?         @relation("PaymentProcessor", fields: [processed_by], references: [id])
+
+  @@index([company_id])
+  @@index([invoice_id])
+  @@index([status])
+  @@index([payment_date])
+  @@map("payments")
+}
+
+model CreditNote {
+  id             Int             @id @default(autoincrement())
+  company_id     Int
+  invoice_id     Int
+  credit_note_number String       @unique
+  status         CreditNoteStatus @default(DRAFT)
+  amount         Float
+  reason         String?
+  issue_date     DateTime        @default(now())
+  applied_date   DateTime?
+  notes          String?
+  pdf_url        String?
+  created_by     Int
+  created_at     DateTime        @default(now())
+  updated_at     DateTime        @updatedAt
+
+  company        Company         @relation(fields: [company_id], references: [id])
+  invoice        Invoice         @relation(fields: [invoice_id], references: [id])
+  creator        User            @relation("CreditNoteCreator", fields: [created_by], references: [id])
+
+  @@index([company_id])
+  @@index([invoice_id])
+  @@index([status])
+  @@map("credit_notes")
+}
+
+model DocumentTemplate {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  name       String
+  type       String
+  content    Json
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+
+  @@index([company_id])
+  @@map("document_templates")
+}
+
+model Notification {
+  id         Int      @id @default(autoincrement())
+  company_id Int
+  user_id    Int
+  type       NotificationType
+  title      String
+  message    String
+  read       Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+  user       User     @relation(fields: [user_id], references: [id])
+
+  @@index([company_id])
+  @@index([user_id])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  id          Int      @id @default(autoincrement())
+  company_id  Int
+  name        String
+  event_type  NotificationEvent
+  channel     NotificationChannel
+  subject     String?
+  content     String
+  variables   Json?    // Available merge fields
+  is_active   Boolean  @default(true)
+  created_by  Int
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  company    Company  @relation(fields: [company_id], references: [id])
+  creator    User     @relation(fields: [created_by], references: [id])
+
+  // Relations
+  queue_items NotificationQueue[]
+
+  @@index([company_id])
+  @@index([event_type])
+  @@index([channel])
+  @@unique([company_id, name])
+  @@map("notification_templates")
+}
+
+model NotificationQueue {
+  id              Int                 @id @default(autoincrement())
+  company_id      Int
+  template_id     Int?
+  event_type      NotificationEvent
+  channel         NotificationChannel
+  recipient_id    Int?                // User ID or Client ID
+  recipient_type  String              // "user" or "client"
+  recipient_email String?
+  recipient_phone String?
+  subject         String?
+  content         String
+  variables       Json?               // Merged variables
+  priority        NotificationPriority @default(MEDIUM)
+  status          NotificationStatus   @default(PENDING)
+  scheduled_at    DateTime?
+  sent_at         DateTime?
+  retry_count     Int                 @default(0)
+  max_retries     Int                 @default(3)
+  error_message   String?
+  reference_id    Int?                // Related entity ID (estimate, invoice, etc.)
+  reference_type  String?             // Related entity type
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+
+  company         Company             @relation(fields: [company_id], references: [id])
+  template        NotificationTemplate? @relation(fields: [template_id], references: [id])
+
+  // Relations
+  deliveries      NotificationDelivery[]
+
+  @@index([company_id])
+  @@index([status])
+  @@index([priority])
+  @@index([scheduled_at])
+  @@index([recipient_id])
+  @@map("notification_queue")
+}
+
+model NotificationDelivery {
+  id             Int                @id @default(autoincrement())
+  queue_id       Int
+  channel        NotificationChannel
+  provider_id    String?            // WhatsApp message ID, email message ID, etc.
+  status         NotificationStatus @default(PENDING)
+  delivered_at   DateTime?
+  failed_at      DateTime?
+  error_code     String?
+  error_message  String?
+  retry_count    Int                @default(0)
+  webhook_data   Json?              // Webhook response data
+  cost           Float?             // Cost of delivery
+  created_at     DateTime           @default(now())
+  updated_at     DateTime           @updatedAt
+
+  queue          NotificationQueue  @relation(fields: [queue_id], references: [id])
+
+  @@index([queue_id])
+  @@index([status])
+  @@index([provider_id])
+  @@map("notification_deliveries")
+}
+
+model NotificationOptOut {
+  id             Int                 @id @default(autoincrement())
+  company_id     Int
+  user_id        Int?
+  client_id      Int?
+  event_type     NotificationEvent?
+  channel        NotificationChannel?
+  reason         String?
+  is_permanent   Boolean             @default(false)
+  expires_at     DateTime?
+  created_at     DateTime            @default(now())
+  updated_at     DateTime            @updatedAt
+
+  company        Company             @relation(fields: [company_id], references: [id])
+  user           User?               @relation(fields: [user_id], references: [id])
+  client         Client?             @relation(fields: [client_id], references: [id])
+
+  @@index([company_id])
+  @@index([user_id])
+  @@index([client_id])
+  @@index([event_type])
+  @@index([channel])
+  @@unique([company_id, user_id, event_type, channel])
+  @@unique([company_id, client_id, event_type, channel])
+  @@map("notification_opt_outs")
+}
+
+model NotificationAnalytics {
+  id              Int      @id @default(autoincrement())
+  company_id      Int
+  date            DateTime
+  channel         NotificationChannel
+  event_type      NotificationEvent?
+  sent_count      Int      @default(0)
+  delivered_count Int      @default(0)
+  failed_count    Int      @default(0)
+  opened_count    Int      @default(0)
+  clicked_count   Int      @default(0)
+  total_cost      Float    @default(0)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  company         Company  @relation(fields: [company_id], references: [id])
+
+  @@index([company_id])
+  @@index([date])
+  @@index([channel])
+  @@unique([company_id, date, channel, event_type])
+  @@map("notification_analytics")
+}
+
+model InventoryTransaction {
+  id            Int                     @id @default(autoincrement())
+  company_id    Int
+  material_id   Int
+  transaction_type InventoryTransactionType
+  quantity      Float
+  unit_price    Float?
+  total_value   Float?
+  reference_id  Int?                    // PO ID, Expense ID, etc.
+  reference_type String?                // "PURCHASE_ORDER", "EXPENSE", "SALE", etc.
+  notes         String?
+  created_by    Int
+  created_at    DateTime                @default(now())
+
+  company       Company                 @relation(fields: [company_id], references: [id])
+  material      Material                @relation(fields: [material_id], references: [id])
+  creator       User                    @relation(fields: [created_by], references: [id])
+
+  @@index([company_id])
+  @@index([material_id])
+  @@index([transaction_type])
+  @@index([created_at])
+  @@map("inventory_transactions")
+}
+
+model DocumentSequence {
+  id              Int      @id @default(autoincrement())
+  company_id      Int
+  type            String   // e.g., 'invoice', 'quote', 'po'
+  year            Int
+  sequence_number Int
+  prefix          String   // e.g., 'INV', 'QUO', 'PO'
+  created_at      DateTime @default(now())
+
+  company Company @relation(fields: [company_id], references: [id])
+
+  @@unique([company_id, type, year])
+  @@index([company_id])
+  @@index([type])
+  @@map("document_sequences")
+}
+
+model AuditLog {
+   id         Int         @id @default(autoincrement())
+   company_id Int
+   user_id    Int?
+   client_id  Int?
+   action     AuditAction
+   entity     String
+   entity_id  Int
+   changes    Json?
+   ip_address String?
+   user_agent String?
+   created_at DateTime    @default(now())
+
+   company    Company     @relation(fields: [company_id], references: [id])
+   user       User?       @relation(fields: [user_id], references: [id])
+   client     Client?     @relation(fields: [client_id], references: [id])
+
+   @@index([company_id])
+   @@index([user_id])
+   @@index([client_id])
+   @@index([entity, entity_id])
+   @@map("audit_logs")
+}
+
+model ConsentRecord {
+   id                Int            @id @default(autoincrement())
+   company_id        Int
+   client_id         Int?
+   user_id           Int?
+   privacy_policy_id Int?
+   consent_type      ConsentType
+   status            ConsentStatus   @default(PENDING)
+   granted_at        DateTime?
+   revoked_at        DateTime?
+   expires_at        DateTime?
+   ip_address        String?
+   user_agent        String?
+   consent_text      String         // The consent text shown to the user
+   purpose           String         // Purpose of data processing
+   data_categories   Json?          // Categories of personal data
+   lawful_basis      String?        // Lawful basis for processing
+   third_parties     Json?          // Third parties data may be shared with
+   created_at        DateTime       @default(now())
+   updated_at        DateTime       @updatedAt
+
+   company       Company        @relation(fields: [company_id], references: [id])
+   client        Client?        @relation(fields: [client_id], references: [id])
+   user          User?          @relation(fields: [user_id], references: [id])
+   privacy_policy PrivacyPolicy? @relation(fields: [privacy_policy_id], references: [id])
+
+   @@index([company_id])
+   @@index([client_id])
+   @@index([user_id])
+   @@index([consent_type])
+   @@index([status])
+   @@map("consent_records")
+}
+
+model PrivacyPolicy {
+   id            Int      @id @default(autoincrement())
+   company_id    Int
+   version       String   @unique
+   title         String
+   content       String   // Full privacy policy text
+   summary       String?  // Brief summary for display
+   effective_date DateTime
+   is_active     Boolean  @default(false)
+   requires_consent Boolean @default(true)
+   created_by    Int
+   created_at    DateTime @default(now())
+   updated_at    DateTime @updatedAt
+
+   company       Company  @relation(fields: [company_id], references: [id])
+   creator       User     @relation(fields: [created_by], references: [id])
+
+   // Relations
+   consent_records ConsentRecord[]
+
+   @@index([company_id])
+   @@index([is_active])
+   @@map("privacy_policies")
+}
+
+model DataRetentionPolicy {
+   id                Int               @id @default(autoincrement())
+   company_id        Int
+   data_type         DataRetentionType
+   retention_period_months Int         // How long to retain data
+   description       String
+   legal_basis       String?           // Legal basis for retention period
+   auto_delete       Boolean           @default(true)
+   last_cleanup_at   DateTime?
+   is_active         Boolean           @default(true)
+   created_by        Int
+   created_at        DateTime          @default(now())
+   updated_at        DateTime          @updatedAt
+
+   company           Company           @relation(fields: [company_id], references: [id])
+   creator           User              @relation(fields: [created_by], references: [id])
+
+   @@index([company_id])
+   @@index([data_type])
+   @@index([is_active])
+   @@map("data_retention_policies")
+}
